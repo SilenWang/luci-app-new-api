@@ -120,9 +120,10 @@ pixi run -- readelf -lW dist/new-api   # no PT_INTERP segment
 pixi run -- readelf -dW dist/new-api   # no NEEDED entries (dynamic section empty of libs)
 ```
 
-Expected: `There is no program header` / no `INTERP` line, and no `NEEDED`
-lines — i.e. the binary loads no interpreter and links no shared libraries,
-glibc or musl alike.
+Expected: `readelf -lW` prints the program headers (3 LOAD segments for this
+binary) with **no INTERP line**, and `readelf -dW` prints `There is no
+dynamic section in this file.` — i.e. the binary loads no interpreter and
+links no shared libraries, glibc or musl alike.
 
 ## Reproducing from scratch
 
