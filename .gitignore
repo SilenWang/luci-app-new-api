@@ -1,0 +1,11 @@
+# pixi
+/.pixi/
+/.cache/
+
+# build artifacts
+/build/
+/dist/
+
+# node/bun
+node_modules/
+*.log
