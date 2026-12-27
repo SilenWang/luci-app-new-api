@@ -2,9 +2,9 @@
 /.pixi/
 /.cache/
 
-# build artifacts
-/build/
-/dist/
+# build artifacts (unanchored: covers build/ and dist/ of every package)
+build/
+dist/
 
 # node/bun
 node_modules/

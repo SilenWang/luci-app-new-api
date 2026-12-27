@@ -9,21 +9,23 @@ OpenWrt 移植：[QuantumNous/new-api](https://github.com/QuantumNous/new-api) �
 ## 仓库结构（建设中）
 
 - `pixi.toml` / `pixi.lock` —— 全部工具链与任务声明（pixi first）
-- `Makefile` —— 顶层入口（后续 stage 往里加包）
+- `Makefile` —— 顶层入口（`make` / `make verify` / `make smoke`）
 - `scripts/opkg-build` —— vendored opkg-utils 0.5.0
 - `docs/build.md` —— 构建管线、上游 pin、可复现说明
-- `new-api/` —— 服务 ipk（Stage 2）
+- `docs/new-api.md` —— 服务 ipk：uci 配置、服务接线、备份与已知限制
+- `new-api/` —— 服务 ipk（Stage 2，已完成）
 - `luci-app-new-api/` —— LuCI 外壳（Stage 3）
 
 ## 快速开始
 
 ```sh
 pixi install
-pixi run build:new-api   # 产出 dist/new-api（arm64 静态二进制）
-pixi run smoke-new-api   # docker arm64 musl 容器冒烟
+pixi run build      # 产出 dist/new-api（arm64 静态二进制）+ dist/*.ipk
+pixi run verify     # ipk 结构/control/payload 校验
+pixi run smoke      # 按 ipk 布局装进 arm64 musl 容器跑完整生命周期
 ```
 
-详见 [docs/build.md](docs/build.md)。
+详见 [docs/build.md](docs/build.md) 与 [docs/new-api.md](docs/new-api.md)。
 
 ## License
 

@@ -1,0 +1,15 @@
+Package: new-api
+Version: @VERSION@
+Depends:
+Section: net
+Priority: optional
+Architecture: @ARCH@
+Installed-Size: @SIZE@
+Maintainer: Silens Wong <silenseek14@gmail.com>
+Description: new-api @VERSION@ (static arm64 binary + procd service)
+ LLM API gateway / protocol conversion proxy (QuantumNous/new-api), shipped
+ as a single static arm64 ELF with the web UI embedded (go:embed).  CGO is
+ off and the SQLite driver is pure Go, so the binary links no libc and the
+ package has no runtime dependencies.  Data (SQLite by default) lives under
+ /opt/new-api/data and survives install/upgrade/remove; tune everything via
+ /etc/config/new-api.
