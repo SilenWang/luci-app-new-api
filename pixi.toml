@@ -1,0 +1,32 @@
+[workspace]
+name = "luci-app-new-api"
+version = "0.1.0"
+description = "OpenWrt port of new-api: static arm64/musl build pipeline (pixi first)"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+# Toolchain for the build pipeline. Everything the build needs is declared
+# here — no pip/npm/go install outside pixi.
+#
+# - go must satisfy the upstream go.mod directive (go 1.26.12 at the pinned
+#   tag); conda-forge ships 1.27.x, which satisfies it. GOTOOLCHAIN=local in
+#   scripts/build-new-api.sh forbids downloading any other toolchain.
+# - bun builds web/ (rsbuild); upstream pins bun 1.4.4 in its Dockerfile.
+# - binutils provides readelf, used to verify dist/new-api is fully static
+#   (no PT_INTERP, no NEEDED); the host itself has no file/readelf.
+#
+# Stage 2 (ipk packaging) will add make here for opkg-build.
+[dependencies]
+go = ">=1.26.12,<2"
+bun = ">=1.4.4,<2"
+binutils = ">=2.46.1,<3"
+
+[tasks]
+# Fetch + sha256-verify the pinned upstream tarball into build/src.
+fetch-source = "sh scripts/fetch-source.sh"
+# Build dist/new-api (frontend via bun, backend via go, CGO_ENABLED=0).
+"build:new-api" = "sh scripts/build-new-api.sh"
+# arm64 musl smoke test in a docker alpine container.
+smoke-new-api = "sh scripts/smoke-arm64.sh"
+# Remove all build artifacts (source tree, caches, dist).
+clean = "rm -rf build dist"
