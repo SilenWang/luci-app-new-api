@@ -1,0 +1,13 @@
+{
+	"admin/services/new-api": {
+		"title": "New API",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "new-api/overview"
+		},
+		"depends": {
+			"acl": [ "luci-app-new-api" ]
+		}
+	}
+}

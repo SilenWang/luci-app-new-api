@@ -1,0 +1,171 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-new-api\n"
+"Report-Msgid-Bugs-To: Silens Wong <silenseek14@gmail.com>\n"
+"PO-Revision-Date: 2026-12-17 15:00+0800\n"
+"Last-Translator: Silens Wong <silenseek14@gmail.com>\n"
+"Language-Team: Chinese (Simplified)\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "New API"
+msgstr "New API"
+
+msgid "Manages the local new-api service. The API console is a separate web app and opens in a new tab."
+msgstr "管理本机的 new-api 服务。API 控制台是独立的 Web 应用，会在新标签页中打开。"
+
+msgid "Service state"
+msgstr "服务状态"
+
+msgid "Service settings"
+msgstr "服务设置"
+
+msgid "Service log"
+msgstr "服务日志"
+
+msgid "State"
+msgstr "状态"
+
+msgid "Item"
+msgstr "项目"
+
+msgid "Value"
+msgstr "值"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Process ID"
+msgstr "进程号"
+
+msgid "Panel address"
+msgstr "面板地址"
+
+msgid "Data directory"
+msgstr "数据目录"
+
+msgid "Open panel"
+msgstr "打开面板"
+
+msgid "Start"
+msgstr "启动"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Restart"
+msgstr "重启"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Loading …"
+msgstr "载入中 …"
+
+msgid "Running %s %s …"
+msgstr "正在执行 %s %s …"
+
+msgid "Please wait"
+msgstr "请稍候"
+
+msgid "Unable to run \"%s\": %s"
+msgstr "无法执行「%s」：%s"
+
+msgid "The command failed with exit code %s."
+msgstr "命令执行失败，退出码 %s。"
+
+msgid "Settings applied and the service was reloaded."
+msgstr "设置已应用，服务已重新加载。"
+
+msgid "Unable to apply the settings: %s"
+msgstr "无法应用设置：%s"
+
+msgid "Unable to read the log: %s"
+msgstr "无法读取日志：%s"
+
+msgid "No log lines from this service yet."
+msgstr "该服务暂时没有日志。"
+
+msgid "Last lines the service wrote, taken from the system log through procd."
+msgstr "下面是从系统日志里筛出的该服务最近输出（由 procd 转发）。"
+
+msgid "No \"new-api\" configuration found. Install the new-api package and reload this page."
+msgstr "未找到 \"new-api\" 配置。请先安装 new-api 软件包，然后刷新本页面。"
+
+msgid "Changes are staged in UCI and committed by \"Save & Apply\"; the service is then reloaded so a new address or port takes effect."
+msgstr "修改先保存在 UCI，点「保存并应用」后提交；随后会重新加载服务，新的地址和端口才会生效。"
+
+msgid "Listen address"
+msgstr "监听地址"
+
+msgid "Address the panel binds to. 0.0.0.0 listens on every interface, 127.0.0.1 keeps it local to the device."
+msgstr "面板绑定的地址。0.0.0.0 监听所有网卡，127.0.0.1 只允许本机访问。"
+
+msgid "Port"
+msgstr "端口"
+
+msgid "TCP port the panel listens on."
+msgstr "面板监听的 TCP 端口。"
+
+msgid "Holds the SQLite database (one-api.db) and the log files. Keep it on persistent storage such as /opt or /mnt; /tmp lives in RAM and is lost on reboot."
+msgstr "存放 SQLite 数据库（one-api.db）和日志文件。请放在 /opt、/mnt 这类持久存储上；/tmp 在内存里，重启即丢。"
+
+msgid "A data directory is required."
+msgstr "必须填写数据目录。"
+
+msgid "Use an absolute path."
+msgstr "请使用绝对路径。"
+
+msgid "/tmp lives in RAM and is lost on reboot. Pick a persistent directory."
+msgstr "/tmp 在内存里，重启即丢。请换一个持久目录。"
+
+msgid "Invalid value for"
+msgstr "输入值无效："
+
+msgid "Action"
+msgstr "操作"
+
+msgid "sent to the service"
+msgstr "已发送给服务"
+
+msgid "Service"
+msgstr "服务"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "running"
+msgstr "运行中"
+
+msgid "stopped"
+msgstr "已停止"
+
+msgid "Listening on"
+msgstr "监听于"
+
+msgid "Settings"
+msgstr "设置"
+
+msgid "0.0.0.0 listens on every interface; 127.0.0.1 keeps it local only."
+msgstr "0.0.0.0 监听所有网卡；127.0.0.1 仅限本机访问。"
+
+msgid "The firewall rule for the LAN follows this port."
+msgstr "LAN 防火墙规则会跟随该端口。"
+
+msgid "Keep it on persistent storage such as /opt or /mnt; /tmp is lost on reboot."
+msgstr "请放在 /opt、/mnt 这类持久存储上；/tmp 重启即丢。"
+
+msgid "Save & apply"
+msgstr "保存并应用"
+
+msgid "Panel"
+msgstr "面板"
+
+msgid "Log"
+msgstr "日志"
