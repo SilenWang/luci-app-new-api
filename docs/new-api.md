@@ -93,7 +93,10 @@ init 脚本的三个实现细节：
 
 ## 已知限制
 
-- **没有 LuCI 页面**（Stage 3 再加）；当前用 `uci` + `/etc/config/new-api` 配置。
+- 服务包本身无 Web 界面；配置与控制由配套包 `luci-app-new-api`（Stage 3，
+  双栈 LuCI）提供，或直接 `uci` + `/etc/config/new-api`。LAN 放行防火墙规则
+  也由配套包建立并跟随（uci-defaults 钩子 + `sync-firewall`）；服务包不碰
+  防火墙。
 - `session_secret` 不设时，上游每次启动生成随机 `SESSION_SECRET`，**服务每次
   重启都会使所有已登录会话失效**。正式使用请设一个固定的长随机串。
 - Redis 不在 uci 范围内（上游 `REDIS_CONN_STRING` 为可选加速项）；单机 SQLite
@@ -104,17 +107,22 @@ init 脚本的三个实现细节：
 
 ## 产物与校验
 
-以本仓库两次独立 `pixi run build` 实测为准：
+以本仓库多次独立 `pixi run build` 实测为准（Stage 2 首建 + Stage 3 收尾全量
+重打）：
 
-- ipk `new-api_v1.0.0-rc.53-1_aarch64_cortex-a53.ipk`：41,792,556 B，
-  解包 134,180 KiB，sha256 `4ac1561df31036b0d33c7fb0c8c0f1f608e1573510f462a252493425f78baa30`
-  （两次构建一致；内嵌二进制 sha256
+- ipk `new-api_v1.0.0-rc.53-1_aarch64_cortex-a53.ipk`：41,794,341 B，
+  解包 134,180 KiB，sha256 `74910f7caaed552dadaa3d8d278d5ceea59f6d3eec90d6a15114f4ee687cb1c3`
+  （`make distclean` 后 `pixi run build` 全量重建 sha256 一致；内嵌二进制 sha256
   `7ed8837029c1ef8c007f9f0b15e0f894dabdc1589919cca73b40da2238404e62`，
   与 `docs/build.md` 的 Stage 1 pin 一致）
+  - Stage 2 审计要求给 `new-api.config`/`postinst`/`prerm` 补尾换行，
+    ipk 字节随之变化；Stage 2 旧记录 41,792,556 B /
+    `4ac1561df31036b0d33c7fb0c8c0f1f608e1573510f462a252493425f78baa30`
+    作废，内嵌二进制不变。
 - `pixi run verify`：gzip-tar 结构、control 字段（含空 `Depends:`）、
   `conffiles` 独立文件、payload 恰 3 文件、模式 755/755/644、`sh -n` init、
   uci 默认值、二进制与 `dist/new-api` sha256 一致、readelf 静态 → `OK`
 - `pixi run smoke`：按 ipk 解包布局装进 arm64 容器 → `/api/status` 与 `/`
-  ~4 s 内 200、`one-api.db`(+wal/shm) 生成、`oneapi-*.log` 无 fatal/panic、
+  ~5 s 内 200、`one-api.db`(+wal/shm) 生成、`oneapi-*.log` 无 fatal/panic、
   SIGTERM rc=0、重启后仍 200 且数据保留 → `SMOKE OK`；
   `SMOKE_IMAGE=alpine:3.12`（musl 1.1.24，与固件一致）同样通过

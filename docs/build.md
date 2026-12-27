@@ -1,9 +1,11 @@
 # Building new-api for OpenWrt (arm64 / musl)
 
-Stage 1 of the OpenWrt port (SIL-1399): a pixi-first pipeline that turns the
-pinned upstream `QuantumNous/new-api` release into a **fully static,
-arm64 ELF with the web frontend embedded** — the shape Stage 2 packages
-into an ipk for OpenWrt 21.02 / `aarch64_cortex-a53` (musl 1.1.24, photonicat).
+The pixi-first pipeline of the OpenWrt port: it turns the pinned upstream
+`QuantumNous/new-api` release into a **fully static, arm64 ELF with the web
+frontend embedded** (Stage 1, SIL-1399), packages it into a service ipk for
+OpenWrt 21.02 / `aarch64_cortex-a53` (musl 1.1.24, photonicat; Stage 2,
+SIL-1401), and builds the dual-stack LuCI shell ipk on top (Stage 3,
+SIL-1400, see below).
 
 Everything below is reproducible from a clean checkout with only `pixi` and a
 docker daemon installed on the host. Nothing is installed globally.
@@ -41,6 +43,17 @@ Declared in `pixi.toml`; resolved in `pixi.lock` (committed):
   inside the upstream-pinned bun docker image (below).
 - `binutils` — `readelf`, used to verify the static-link claim (no
   `PT_INTERP`, no `NEEDED`).
+- `make 4.*` — drives the per-package ipk builds and the top-level
+  `verify`/`smoke` loops, mirroring the `luci-app-uptimekuma` layout; the
+  vendored `scripts/opkg-build` itself is pure sh.
+- `nodejs >=20,<25` (Stage 3) — `verify.sh` parses menu.d/acl.d with
+  `JSON.parse`, runs `node --check` on the JS view, and asserts the rpcd ACL
+  scopes with a node script.
+- `python >=3.10,<3.15` (Stage 3) — `tools/po2lmo.py` compiles and
+  validates the zh-cn catalog.
+- `lua 5.4.*` (Stage 3) — `tools/render-lua-view.lua` renders the legacy Lua
+  view offline (mini luci.template engine + stubs); the host image has no lua
+  at all, so it is declared here rather than assumed.
 - docker — host daemon, invoked from pixi tasks only.
 
 ## pixi tasks
@@ -49,11 +62,16 @@ Declared in `pixi.toml`; resolved in `pixi.lock` (committed):
 | --- | --- |
 | `pixi run fetch-source` | download + sha256-verify + extract pinned source into `build/src` |
 | `pixi run build:new-api` | frontend (bun in docker) + backend (go cross-compile) → `dist/new-api` |
-| `pixi run build` | `make`: the binary above + Stage 2 ipk → `dist/` |
-| `pixi run verify` | `make verify`: ipk structure/control/payload checks |
-| `pixi run smoke` | `make smoke`: ipk payload smoke in an arm64 container |
+| `pixi run build` | `make`: the binary above + **both** ipks (`new-api/`, `luci-app-new-api/`) → `dist/` |
+| `pixi run verify` | `make verify`: per-package ipk structure/control/payload checks; for `luci-app-new-api` also menu/acl JSON, JS syntax, shell `sh -n`, po/lmo/msgid consistency, Lua view render harness |
+| `pixi run smoke` | `make smoke`: Stage 1 binary smoke, then the per-package smokes (new-api ipk lifecycle in an arm64 container; luci-app-new-api is text-only → no-op) |
 | `pixi run smoke-new-api` | Stage 1 binary-only smoke test in a docker alpine container |
-| `pixi run clean` | `rm -rf build dist` |
+| `pixi run clean` | `chmod -R u+w build 2>/dev/null; rm -rf build dist` — the chmod first because the go module cache lands 0555 dirs under `build/gomodcache` and `rm` cannot empty a read-only directory (Stage 2 audit finding; without it `clean` exited 1 after a successful build) |
+
+The top-level `Makefile` mirrors these tasks (`make`, `make verify`,
+`make smoke`, `make clean`, `make distclean`) and loops over
+`PACKAGES := new-api luci-app-new-api`; each package directory has its own
+`Makefile` with `all`/`verify`/`smoke`/`clean` targets.
 
 ## Why the frontend build goes through docker — and through the daocloud mirror
 
@@ -150,15 +168,53 @@ pixi run verify    # structure/control/payload/static-ELF checks → OK
 pixi run smoke     # unpack the ipk, install per its layout, run in arm64 docker
 ```
 
-Reproducibility: two independent `pixi run build` runs produced byte-identical
-`dist/new-api` (sha256 `7ed88370…`, the Stage 1 pin) and byte-identical ipk
-(sha256 `4ac1561df31036b0d33c7fb0c8c0f1f608e1573510f462a252493425f78baa30`).
-The ipk smoke reuses the Stage 1 arm64 musl docker path, but installs the
+Reproducibility: independent `pixi run build` runs produced byte-identical
+`dist/new-api` (sha256 `7ed88370…`, the Stage 1 pin — re-verified at the
+Stage 3 closeout) and byte-identical ipks (a `make distclean` + full
+`pixi run build` reproduced all three sha256 values — binary and both ipks —
+exactly). Note the Stage 2 audit
+required trailing newlines on `new-api.config`/`postinst`/`prerm`; that
+changed the service ipk bytes after the original Stage 2 record, so the
+current sha256 is `74910f7c…` (see Verified artifacts below). The ipk smoke
+reuses the Stage 1 arm64 musl docker path, but installs the
 **unpacked ipk file layout** (`/opt/new-api/...`) instead of just executing the
 binary: `new-api/smoke.sh` + `new-api/smoke-inside.sh` assert HTTP 200 on
 `/api/status` and `/`, SQLite (+WAL) creation, a clean `oneapi-*.log`,
 SIGTERM → rc 0, and a restart with data retained. Both `alpine:3.20` and
 `SMOKE_IMAGE=alpine:3.12` (firmware musl 1.1.24) pass.
+
+## Stage 3: dual-stack LuCI shell (SIL-1400)
+
+`luci-app-new-api/` builds `dist/luci-app-new-api_1.0.0_all.ipk` —
+`Architecture: all`, `Depends: luci-base`, same gzip-tar packaging recipe
+(vendored `scripts/opkg-build -c`, fixed `SOURCE_DATE_EPOCH`). One package
+ships both LuCI stacks so any 21.02-era firmware renders the page natively:
+
+- **new JS LuCI**: `htdocs/luci-static/resources/view/new-api/overview.js` +
+  `root/usr/share/luci/menu.d/luci-app-new-api.json` +
+  `root/usr/share/rpcd/acl.d/luci-app-new-api.json`.
+- **legacy Lua LuCI**: `root/usr/lib/lua/luci/controller/new-api.lua` +
+  `root/usr/lib/lua/luci/view/new-api/overview.htm` +
+  compiled `root/usr/lib/lua/luci/i18n/luci-app-new-api.zh-cn.lmo`.
+
+Both register the same menu path `admin/services/new-api` (Services → New
+API). Capabilities: status (PID/listen addr/data dir), start/stop/restart,
+edit port/listen addr/data dir + apply (single-cursor uci commit + service
+restart + `sync-firewall` follows `firewall.new_api.dest_port`), log tail via
+`logread`, open-panel link, zh-cn translation (53 msgids / 52 catalog
+entries; identity translation skipped by po2lmo convention).
+
+`rpcd-mod-file` is deliberately **not** a hard `Depends` (vendor firmware has
+no usable opkg feed); `verify.sh` asserts its absence from the control file
+and the README documents it as a prerequisite for the control/log buttons.
+
+Offline verification (no device): `verify.sh` runs JSON/syntax/require/
+sh -n/i18n/render/ipk-semantics assertions (33 checks), and
+`tools/render-lua-view.lua` renders the Lua view in three scenarios
+(running, stopped+message, stopped+validation-error) against stubbed
+luci.http/uci/util/sys — with `luci.controller.new-api` stubbed to `error()`
+so the view can never require the controller. See
+[testing.md](testing.md) for the full acceptance record.
 
 ## Reproducing from scratch
 
@@ -179,20 +235,33 @@ pixi run -- readelf -dW dist/new-api | grep -c NEEDED   # expect 0
 
 ## Verified artifacts (this repo)
 
-Stage 1 (`dist/new-api`, rebuilt identically by Stage 2's two runs):
+Stage 1 (`dist/new-api`, rebuilt identically again at the Stage 3 closeout):
 
 - 137,363,616 bytes, sha256
   `7ed8837029c1ef8c007f9f0b15e0f894dabdc1589919cca73b40da2238404e62`
 - static: no `PT_INTERP`, no `NEEDED` (readelf, see above)
 - smoke: `alpine:3.20` (musl 1.2.5) and `alpine:3.12` (musl 1.1.24), both
-  exit 0 — `/api/status` and `/` → HTTP 200 in ~4 s, `/tmp/one-api.db`
+  exit 0 — `/api/status` and `/` → HTTP 200 in ~5 s, `/tmp/one-api.db`
   created, no fatal/panic in the log.
 
 Stage 2 (`dist/new-api_v1.0.0-rc.53-1_aarch64_cortex-a53.ipk`):
 
-- 41,792,556 bytes, sha256
-  `4ac1561df31036b0d33c7fb0c8c0f1f608e1573510f462a252493425f78baa30`;
+- 41,794,341 bytes, sha256
+  `74910f7caaed552dadaa3d8d278d5ceea59f6d3eec90d6a15114f4ee687cb1c3`;
   unpacked 134,180 KiB, `Depends:` empty, `conffiles` = `/etc/config/new-api`
-- two independent full builds → identical binary and ipk sha256
+  - supersedes the Stage 2 record 41,792,556 B /
+    `4ac1561df31036b0d33c7fb0c8c0f1f608e1573510f462a252493425f78baa30`,
+    which predates the audit-required trailing-newline fix on
+    `new-api.config`/`postinst`/`prerm`; the embedded binary is unchanged
+- clean full rebuild → identical sha256
 - `pixi run verify` exit 0; `pixi run smoke` exit 0 on both `alpine:3.20` and
   `alpine:3.12` (ipk layout installed, full start/stop/restart lifecycle)
+
+Stage 3 (`dist/luci-app-new-api_1.0.0_all.ipk`):
+
+- 12,965 bytes, sha256
+  `0bac3b354f0f770d2ab3e3af514156985dbd02b6c0bf06f8342f91f5291c0f75`;
+  8 payload files, `Architecture: all`, `Depends: luci-base`
+- clean full rebuild → identical sha256
+- `pixi run verify` exit 0 (33 assertions incl. render harness and i18n
+  consistency); smoke is a text-only no-op — see [testing.md](testing.md)

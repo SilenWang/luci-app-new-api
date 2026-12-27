@@ -1,0 +1,27 @@
+{
+	"luci-app-new-api": {
+		"description": "Grant access to the new-api service shell",
+		"read": {
+			"uci": [ "new-api" ],
+			"ubus": {
+				"service": [ "list" ],
+				"uci": [ "changes", "get" ],
+				"file": [ "exec" ]
+			},
+			"file": {
+				"/sbin/logread": [ "exec" ]
+			}
+		},
+		"write": {
+			"uci": [ "new-api" ],
+			"ubus": {
+				"uci": [ "apply", "confirm", "set" ],
+				"file": [ "exec" ]
+			},
+			"file": {
+				"/etc/init.d/new-api": [ "exec" ],
+				"/usr/libexec/luci-app-new-api/sync-firewall": [ "exec" ]
+			}
+		}
+	}
+}

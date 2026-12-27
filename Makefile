@@ -4,9 +4,9 @@
 #
 # Stage 1: dist/new-api static arm64 binary (scripts/build-new-api.sh)
 # Stage 2: new-api/ service ipk (this tree)
-# Stage 3 will add luci-app-new-api/ here.
+# Stage 3: luci-app-new-api/ dual-stack LuCI shell (this tree)
 
-PACKAGES := new-api
+PACKAGES := new-api luci-app-new-api
 
 .PHONY: all binary packages $(PACKAGES) verify smoke clean distclean
 
@@ -27,7 +27,11 @@ verify:
 		$(MAKE) -C $$pkg verify || exit 1; \
 	done
 
+# Stage 1 smoke (bare binary in an arm64 musl container), then the per-package
+# smokes: new-api/ re-walks the service lifecycle from the packed ipk, and
+# luci-app-new-api/ is text-only, so its smoke is a no-op echo.
 smoke:
+	sh scripts/smoke-arm64.sh
 	@for pkg in $(PACKAGES); do \
 		$(MAKE) -C $$pkg smoke || exit 1; \
 	done
@@ -41,4 +45,7 @@ distclean:
 	@for pkg in $(PACKAGES); do \
 		$(MAKE) -C $$pkg distclean || exit 1; \
 	done
+	# The go module cache under build/ is partly read-only (0555 dirs);
+	# chmod first or rm cannot empty it and this target exits 1.
+	chmod -R u+w build 2>/dev/null || true
 	rm -rf build dist

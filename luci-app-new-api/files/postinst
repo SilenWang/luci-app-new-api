@@ -1,0 +1,32 @@
+#!/bin/sh
+# Apply the firewall rule right after unpacking instead of waiting for the
+# next boot, then remove the hook so /etc/init.d/boot does not run it again.
+#
+# Offline installs (image builder, IPKG_INSTROOT set) skip both: there is no
+# running firewall to reload, and the hook runs on first boot as usual.
+
+[ -n "${IPKG_INSTROOT}" ] && exit 0
+
+if [ -x /etc/uci-defaults/90_luci-app-new-api ]; then
+	(. /etc/uci-defaults/90_luci-app-new-api) && rm -f /etc/uci-defaults/90_luci-app-new-api
+fi
+
+# The rule is committed by the hook; make the running firewall pick it up.
+# `reload` is a no-op when the firewall is not running yet, which is the case
+# during an offline install.
+/etc/init.d/firewall reload >/dev/null 2>&1
+
+# LuCI builds its route table from /usr/share/luci/menu.d/*.json and rpcd reads
+# /usr/share/rpcd/acl.d/*.json once at startup. Without these two, a fresh
+# install renders "No page is registered at '/admin/services/new-api'"
+# until the box reboots -- the menu node is dropped because its acl group is
+# unknown to the current session.
+# Two caches matter here: the route table (indexcache) and the compiled Lua
+# bytecode (modulecache). opkg keeps the packaged file mtimes, which can be
+# older than the cached bytecode, so ccache happily serves the previous
+# controller and the action routes 404 until both are dropped.
+rm -f /tmp/luci-indexcache* 2>/dev/null
+rm -rf /tmp/luci-modulecache 2>/dev/null
+[ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd restart >/dev/null 2>&1
+
+exit 0

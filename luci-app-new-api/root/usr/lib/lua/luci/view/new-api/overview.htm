@@ -1,0 +1,114 @@
+<%+header%>
+
+<%
+	-- Self-contained on purpose: the view must not depend on the controller
+	-- module being require-able from the template environment, which differs
+	-- between LuCI builds and has already produced
+	-- "attempt to call field 'status' (a nil value)" on a vendor firmware.
+	local http = require "luci.http"
+	local uci  = require("luci.model.uci").cursor()
+	local util = require "luci.util"
+	local sys  = require "luci.sys"
+
+	local function cfg(opt, default)
+		local v = uci:get("new-api", "main", opt)
+		return (v == nil or v == "") and default or v
+	end
+
+	local host     = cfg("host", "0.0.0.0")
+	local port     = cfg("port", "3000")
+	local data_dir = cfg("data_dir", "/opt/new-api/data")
+
+	local running, pid = false, nil
+	local ok, res = pcall(util.ubus, "service", "list", { name = "new-api" })
+	if ok and type(res) == "table" and type(res["new-api"]) == "table" then
+		for _, inst in pairs(res["new-api"].instances or {}) do
+			if inst.running then
+				running = true
+				pid = inst.pid
+			end
+		end
+	end
+
+	local logtail = ""
+	local oklog, out = pcall(sys.exec, "logread -e new-api 2>/dev/null | tail -n 40")
+	if oklog and type(out) == "string" then logtail = out end
+
+	local msg  = http.formvalue("msg")
+	local err  = http.formvalue("err")
+	local browse = (http.getenv("HTTP_HOST") or ""):gsub(":%d+$", "")
+%>
+
+<h2 name="content"><%:New API%></h2>
+
+<% if err then %>
+	<div class="cbi-section-error"><%:Invalid value for%> <%=pcdata(err)%></div>
+<% elseif msg then %>
+	<div class="cbi-section-notice"><%:Action%> <%=pcdata(msg)%> <%:sent to the service%>.</div>
+<% end %>
+
+<fieldset class="cbi-section">
+	<legend><%:Service%></legend>
+	<p>
+		<%:Status%>:
+		<% if running then %>
+			<strong style="color:#2e7d32"><%:running%></strong>
+			<% if pid then %>&nbsp;(PID <%=pcdata(tostring(pid))%>)<% end %>
+		<% else %>
+			<strong style="color:#c62828"><%:stopped%></strong>
+		<% end %>
+	</p>
+	<p><%:Listening on%> <%=pcdata(host)%>:<%=pcdata(port)%></p>
+	<p><%:Data directory%> <%=pcdata(data_dir)%></p>
+
+	<form method="post" action="<%=url('admin/services/new-api/control')%>">
+		<button type="submit" class="cbi-button cbi-button-apply" name="do" value="start"><%:Start%></button>
+		<button type="submit" class="cbi-button cbi-button-reset" name="do" value="stop"><%:Stop%></button>
+		<button type="submit" class="cbi-button cbi-button-reload" name="do" value="restart"><%:Restart%></button>
+	</form>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:Settings%></legend>
+	<form method="post" action="<%=url('admin/services/new-api/save')%>">
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="host"><%:Listen address%></label>
+			<div class="cbi-value-field">
+				<input type="text" id="host" name="host" value="<%=pcdata(host)%>" />
+				<div class="cbi-value-description"><%:0.0.0.0 listens on every interface; 127.0.0.1 keeps it local only.%></div>
+			</div>
+		</div>
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="port"><%:Port%></label>
+			<div class="cbi-value-field">
+				<input type="text" id="port" name="port" value="<%=pcdata(port)%>" />
+				<div class="cbi-value-description"><%:The firewall rule for the LAN follows this port.%></div>
+			</div>
+		</div>
+		<div class="cbi-value">
+			<label class="cbi-value-title" for="data_dir"><%:Data directory%></label>
+			<div class="cbi-value-field">
+				<input type="text" id="data_dir" name="data_dir" value="<%=pcdata(data_dir)%>" />
+				<div class="cbi-value-description"><%:Keep it on persistent storage such as /opt or /mnt; /tmp is lost on reboot.%></div>
+			</div>
+		</div>
+		<div class="cbi-page-actions">
+			<button type="submit" class="cbi-button cbi-button-save"><%:Save & apply%></button>
+		</div>
+	</form>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:Panel%></legend>
+	<p>
+		<a class="btn cbi-button cbi-button-action" target="_blank" rel="noopener noreferrer"
+		    href="http://<%=pcdata(browse)%>:<%=pcdata(port)%>/"><%:Open panel%></a>
+	</p>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:Log%></legend>
+	<pre style="max-height:20em;overflow:auto"><%=pcdata(logtail)%></pre>
+</fieldset>
+
+<%+footer%>

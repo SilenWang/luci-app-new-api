@@ -9,3 +9,5 @@ dist/
 # node/bun
 node_modules/
 *.log
+/.pixi-cache/
+

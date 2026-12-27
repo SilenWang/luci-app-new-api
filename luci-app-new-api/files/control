@@ -1,0 +1,13 @@
+Package: luci-app-new-api
+Version: @VERSION@
+Depends: luci-base
+Section: luci
+Priority: optional
+Architecture: all
+Maintainer: Silens Wong <silenseek14@gmail.com>
+Description: LuCI shell for the new-api service
+ Start/stop/restart the local new-api service, edit its listen address,
+ port and data directory, read its log tail and open the API console in a
+ new tab.  The console itself stays new-api's own web app and is never
+ embedded in LuCI.  Installing this package also opens one LAN firewall
+ rule for the panel; the rule follows port changes made from the page.
