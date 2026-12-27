@@ -89,8 +89,12 @@ Two environment quirks of the build host shape `scripts/build-new-api.sh`:
    yields a fully static ELF. All tool caches (`GOCACHE`, `GOMODCACHE`, …) are
    kept inside `build/`, and `GOFLAGS=-buildvcs=false` because `build/src` has
    no `.git` by design.
-4. One deliberate deviation from the upstream Dockerfile: `-trimpath`, to keep
-   machine-local build paths out of the shipped binary.
+4. `-trimpath` is the only flag deviation from the upstream Dockerfile, keeping
+   machine-local build paths out of the shipped binary. The upstream
+   `ENV GOEXPERIMENT=greenteagc` is already the default in the pixi go 1.27.5
+   (`go env GOEXPERIMENT` prints empty; `GOEXPERIMENT=nogreenteagc` would also
+   be acceptable), so it is not passed explicitly — behavior is equivalent and
+   the build script needs no change.
 
 ## Smoke test (arm64 musl)
 
