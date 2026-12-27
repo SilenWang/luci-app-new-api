@@ -1,0 +1,35 @@
+#!/bin/sh
+# Make sure /etc/config/new-api exists.
+#
+# opkg unpacks the conffile on a clean install, but a previous `opkg remove`
+# (which deletes an unmodified conffile) followed by a reinstall that trips
+# "modified conffile" can leave the box without it. Without the file the init
+# script reads enabled=0 and the service silently never starts, which looks
+# exactly like "the package is installed but nothing happens".
+
+[ -n "${IPKG_INSTROOT}" ] && exit 0
+
+if [ ! -f /etc/config/new-api ]; then
+	uci -q batch <<-EOF
+	set new-api.main=new-api
+	set new-api.main.enabled='1'
+	set new-api.main.host='0.0.0.0'
+	set new-api.main.port='3000'
+	set new-api.main.data_dir='/opt/new-api/data'
+	set new-api.main.log_dir='/opt/new-api/data/logs'
+	set new-api.main.sql_dsn=''
+	set new-api.main.session_secret=''
+	EOF
+	uci -q commit new-api
+fi
+
+# `opkg upgrade` removes the old payload before unpacking the new one, so the
+# service is down and the /etc/rc.d links are gone afterwards. Bring it back
+# when the operator has it enabled -- otherwise every upgrade silently leaves
+# new-api stopped until someone notices.
+if [ "$(uci -q get new-api.main.enabled)" = "1" ]; then
+	/etc/init.d/new-api enable >/dev/null 2>&1
+	/etc/init.d/new-api start >/dev/null 2>&1
+fi
+
+exit 0

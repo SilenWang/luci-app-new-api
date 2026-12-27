@@ -2,7 +2,7 @@
 
 Stage 1 of the OpenWrt port (SIL-1399): a pixi-first pipeline that turns the
 pinned upstream `QuantumNous/new-api` release into a **fully static,
-arm64 ELF with the web frontend embedded** — the shape Stage 2 will package
+arm64 ELF with the web frontend embedded** — the shape Stage 2 packages
 into an ipk for OpenWrt 21.02 / `aarch64_cortex-a53` (musl 1.1.24, photonicat).
 
 Everything below is reproducible from a clean checkout with only `pixi` and a
@@ -49,7 +49,10 @@ Declared in `pixi.toml`; resolved in `pixi.lock` (committed):
 | --- | --- |
 | `pixi run fetch-source` | download + sha256-verify + extract pinned source into `build/src` |
 | `pixi run build:new-api` | frontend (bun in docker) + backend (go cross-compile) → `dist/new-api` |
-| `pixi run smoke-new-api` | arm64 musl smoke test in a docker alpine container |
+| `pixi run build` | `make`: the binary above + Stage 2 ipk → `dist/` |
+| `pixi run verify` | `make verify`: ipk structure/control/payload checks |
+| `pixi run smoke` | `make smoke`: ipk payload smoke in an arm64 container |
+| `pixi run smoke-new-api` | Stage 1 binary-only smoke test in a docker alpine container |
 | `pixi run clean` | `rm -rf build dist` |
 
 ## Why the frontend build goes through docker — and through the daocloud mirror
@@ -129,6 +132,34 @@ binary) with **no INTERP line**, and `readelf -dW` prints `There is no
 dynamic section in this file.` — i.e. the binary loads no interpreter and
 links no shared libraries, glibc or musl alike.
 
+## Stage 2: ipk packaging (SIL-1401)
+
+`new-api/` turns `dist/new-api` into
+`dist/new-api_v1.0.0-rc.53-1_aarch64_cortex-a53.ipk` — same packaging recipe as
+`luci-app-uptimekuma/uptime-kuma`: gzip-tar outer container via the vendored
+`scripts/opkg-build -c`, standalone `CONTROL/conffiles`, fixed
+`SOURCE_DATE_EPOCH=1797521644`, executable `postinst`/`prerm`. Payload is
+exactly three files (`/opt/new-api/new-api`, `/etc/init.d/new-api`,
+`/etc/config/new-api`); the data dir is created by the init at start and never
+shipped. Service wiring (procd without `cwd`, one `procd_set_param env`,
+uci → env mapping) is documented in [new-api.md](new-api.md).
+
+```sh
+pixi run build     # binary + ipk
+pixi run verify    # structure/control/payload/static-ELF checks → OK
+pixi run smoke     # unpack the ipk, install per its layout, run in arm64 docker
+```
+
+Reproducibility: two independent `pixi run build` runs produced byte-identical
+`dist/new-api` (sha256 `7ed88370…`, the Stage 1 pin) and byte-identical ipk
+(sha256 `4ac1561df31036b0d33c7fb0c8c0f1f608e1573510f462a252493425f78baa30`).
+The ipk smoke reuses the Stage 1 arm64 musl docker path, but installs the
+**unpacked ipk file layout** (`/opt/new-api/...`) instead of just executing the
+binary: `new-api/smoke.sh` + `new-api/smoke-inside.sh` assert HTTP 200 on
+`/api/status` and `/`, SQLite (+WAL) creation, a clean `oneapi-*.log`,
+SIGTERM → rc 0, and a restart with data retained. Both `alpine:3.20` and
+`SMOKE_IMAGE=alpine:3.12` (firmware musl 1.1.24) pass.
+
 ## Reproducing from scratch
 
 Requirements: `pixi`, a docker daemon with arm64/binfmt support (qemu),
@@ -138,18 +169,30 @@ network access to github.com and the daocloud mirror (or Docker Hub with the
 ```sh
 pixi install
 pixi run fetch-source
-pixi run build:new-api        # ~30 min on the reference host (go module download dominates)
-pixi run smoke-new-api
-SMOKE_IMAGE=alpine:3.12 pixi run smoke-new-api
+pixi run build                # binary + ipk; ~30 min on the reference host cold
+pixi run verify
+pixi run smoke
+SMOKE_IMAGE=alpine:3.12 pixi run smoke
 pixi run -- readelf -lW dist/new-api | grep -c INTERP   # expect 0
 pixi run -- readelf -dW dist/new-api | grep -c NEEDED   # expect 0
 ```
 
-## Verified artifact (Stage 1, this repo)
+## Verified artifacts (this repo)
 
-- `dist/new-api`: 137,363,616 bytes,
-  sha256 `7ed8837029c1ef8c007f9f0b15e0f894dabdc1589919cca73b40da2238404e62`
+Stage 1 (`dist/new-api`, rebuilt identically by Stage 2's two runs):
+
+- 137,363,616 bytes, sha256
+  `7ed8837029c1ef8c007f9f0b15e0f894dabdc1589919cca73b40da2238404e62`
 - static: no `PT_INTERP`, no `NEEDED` (readelf, see above)
 - smoke: `alpine:3.20` (musl 1.2.5) and `alpine:3.12` (musl 1.1.24), both
   exit 0 — `/api/status` and `/` → HTTP 200 in ~4 s, `/tmp/one-api.db`
   created, no fatal/panic in the log.
+
+Stage 2 (`dist/new-api_v1.0.0-rc.53-1_aarch64_cortex-a53.ipk`):
+
+- 41,792,556 bytes, sha256
+  `4ac1561df31036b0d33c7fb0c8c0f1f608e1573510f462a252493425f78baa30`;
+  unpacked 134,180 KiB, `Depends:` empty, `conffiles` = `/etc/config/new-api`
+- two independent full builds → identical binary and ipk sha256
+- `pixi run verify` exit 0; `pixi run smoke` exit 0 on both `alpine:3.20` and
+  `alpine:3.12` (ipk layout installed, full start/stop/restart lifecycle)

@@ -1,0 +1,64 @@
+#!/bin/sh /etc/rc.common
+# new-api service (procd).
+#
+# The payload is a single static arm64 ELF (CGO off, pure-Go SQLite); nothing
+# else is installed and no runtime package is required.  Data lives in
+# data_dir (SQLite by default) and install/upgrade/remove never touch it.
+
+START=99
+STOP=10
+USE_PROCD=1
+
+PROG=/opt/new-api/new-api
+
+start_service() {
+	local enabled host port data_dir log_dir sql_dsn session_secret
+
+	config_load new-api
+	config_get_bool enabled main enabled 0
+	config_get host main host '0.0.0.0'
+	config_get port main port '3000'
+	config_get data_dir main data_dir '/opt/new-api/data'
+	config_get log_dir main log_dir '/opt/new-api/data/logs'
+	config_get sql_dsn main sql_dsn ''
+	config_get session_secret main session_secret ''
+
+	[ "$enabled" = "1" ] || return 0
+	if [ ! -x "$PROG" ]; then
+		logger -t new-api "missing $PROG"
+		return 1
+	fi
+
+	# Two directory quirks of the binary drive this:
+	#  - --log-dir is resolved relative to the working directory and only its
+	#    final component is created (os.Mkdir, not MkdirAll), so both trees
+	#    are created here;
+	#  - procd 21.02 has no "cwd" parameter -- unknown keys are silently
+	#    dropped, which would leave the process in "/" -- so cd in a shell,
+	#    then exec so procd still owns the pid.
+	mkdir -p "$data_dir" "$log_dir"
+
+	procd_open_instance
+	procd_set_param command /bin/sh -c "cd $data_dir && exec $PROG --log-dir $log_dir"
+	# Empty SQL_DSN means SQLite (upstream chooseDB); empty SESSION_SECRET
+	# makes new-api generate a random one per start, which would invalidate
+	# every login session on each restart -- set it for a stable install.
+	procd_set_param env \
+		HOST="$host" \
+		PORT="$port" \
+		SQLITE_PATH="$data_dir/one-api.db" \
+		SQL_DSN="$sql_dsn" \
+		SESSION_SECRET="$session_secret"
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger new-api
+}
+
+reload_service() {
+	restart
+}
